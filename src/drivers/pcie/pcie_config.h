@@ -1,16 +1,9 @@
 /*
- * Copyright (c) 2023-2023 Huawei Technologies Co., Ltd. All rights reserved.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * UniProton is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the Mulan PSL v2.
- * You may obtain a copy of Mulan PSL v2 at:
- *          http://license.coscl.org.cn/MulanPSL2
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
- * See the Mulan PSL v2 for more details.
- * Create: 2023-10-17
- * Description: PCIE功能
+ * Description: PCIe 配置空间寄存器定义
+ *              基于 PCI 3.0 / PCIe 2.0 规范
  */
 
 #ifndef _PCIE_CONFIG_H_
@@ -18,122 +11,147 @@
 
 #include "prt_typedef.h"
 
-#define PCI_BUS_NUM_MAX 0x100
-#define PCI_DEIVCE_NUM_MAX 0x20
-#define PCI_FUNCTION_NUM_MAX 0x8
-#define PCI_CFG_ADDR_OFFSET_MAX 0x1000
+/* ============ BDF 编码（16位紧凑格式） ============ */
+#define PCI_BDF(bus, dev, func) \
+    ((uint16_t)(((bus) & 0xff) << 8) | (((dev) & 0x1f) << 3) | ((func) & 0x07))
+#define PCI_BDF_BUS(bdf)        ((uint8_t)(((bdf) >> 8) & 0xff))
+#define PCI_BDF_DEV(bdf)        ((uint8_t)(((bdf) >> 3) & 0x1f))
+#define PCI_BDF_FUNC(bdf)       ((uint8_t)((bdf) & 0x07))
 
-#define PCI_VENDOR_ID        0x00    /* 16 bits */
-#define PCI_DEVICE_ID        0x02    /* 16 bits */
+/* ============ 配置空间宽度 ============ */
+#define PCI_CFG_WIDTH_BYTE      1
+#define PCI_CFG_WIDTH_HALFWORD  2
+#define PCI_CFG_WIDTH_WORD      4
 
-#define PCI_COMMAND        0x04    /* 16 bits */
-#define  PCI_COMMAND_IO        0x1    /* Enable response in I/O space */
-#define  PCI_COMMAND_MEMORY    0x2    /* Enable response in Memory space */
-#define  PCI_COMMAND_MASTER    0x4    /* Enable bus mastering */
-#define  PCI_COMMAND_SPECIAL    0x8    /* Enable response to special cycles */
-#define  PCI_COMMAND_INVALIDATE    0x10    /* Use memory write and invalidate */
-#define  PCI_COMMAND_VGA_PALETTE 0x20    /* Enable palette snooping */
-#define  PCI_COMMAND_PARITY    0x40    /* Enable parity checking */
-#define  PCI_COMMAND_WAIT    0x80    /* Enable address/data stepping */
-#define  PCI_COMMAND_SERR    0x100    /* Enable SERR */
-#define  PCI_COMMAND_FAST_BACK    0x200    /* Enable back-to-back writes */
-#define  PCI_COMMAND_INTX_DISABLE 0x400 /* INTx Emulation Disable */
-#define PCI_COMMAND_DECODE_ENABLE    (PCI_COMMAND_MEMORY | PCI_COMMAND_IO)
+/* ============ 标准 PCI 配置空间 (Type 0 头) ============ */
+#define PCI_VENDOR_ID           0x00    /* 16 bits */
+#define PCI_DEVICE_ID           0x02    /* 16 bits */
+#define PCI_COMMAND             0x04    /* 16 bits */
+#define PCI_COMMAND_IO           0x0001
+#define PCI_COMMAND_MEMORY       0x0002
+#define PCI_COMMAND_MASTER       0x0004
+#define PCI_COMMAND_SPECIAL      0x0008
+#define PCI_COMMAND_INVALIDATE   0x0010
+#define PCI_COMMAND_VGA_PALETTE  0x0020
+#define PCI_COMMAND_PARITY       0x0040
+#define PCI_COMMAND_WAIT         0x0080
+#define PCI_COMMAND_SERR         0x0100
+#define PCI_COMMAND_FAST_BACK    0x0200
+#define PCI_COMMAND_INTX_DISABLE 0x0400
+#define PCI_COMMAND_DECODE_ENABLE (PCI_COMMAND_MEMORY | PCI_COMMAND_IO)
 
-#define PCI_STATUS        0x06    /* 16 bits */
-#define  PCI_STATUS_IMM_READY    0x01    /* Immediate Readiness */
-#define  PCI_STATUS_INTERRUPT    0x08    /* Interrupt status */
-#define  PCI_STATUS_CAP_LIST    0x10    /* Support Capability List */
-#define  PCI_STATUS_66MHZ    0x20    /* Support 66 MHz PCI 2.1 bus */
-#define  PCI_STATUS_UDF        0x40    /* Support User Definable Features [obsolete] */
-#define  PCI_STATUS_FAST_BACK    0x80    /* Accept fast-back to back */
-#define  PCI_STATUS_PARITY    0x100    /* Detected parity error */
-#define  PCI_STATUS_DEVSEL_MASK    0x600    /* DEVSEL timing */
-#define  PCI_STATUS_DEVSEL_FAST        0x000
-#define  PCI_STATUS_DEVSEL_MEDIUM    0x200
-#define  PCI_STATUS_DEVSEL_SLOW        0x400
-#define  PCI_STATUS_SIG_TARGET_ABORT    0x800 /* Set on target abort */
-#define  PCI_STATUS_REC_TARGET_ABORT    0x1000 /* Master ack of " */
-#define  PCI_STATUS_REC_MASTER_ABORT    0x2000 /* Set on master abort */
-#define  PCI_STATUS_SIG_SYSTEM_ERROR    0x4000 /* Set when we drive SERR */
-#define  PCI_STATUS_DETECTED_PARITY    0x8000 /* Set on parity error */
+#define PCI_STATUS              0x06    /* 16 bits */
+#define PCI_STATUS_INTERRUPT     0x0008
+#define PCI_STATUS_CAP_LIST      0x0010
+#define PCI_STATUS_66MHZ         0x0020
+#define PCI_STATUS_FAST_BACK     0x0080
+#define PCI_STATUS_DEVSEL_MASK   0x0600
 
-#define PCI_CLASS_REVISION    0x08    /* High 24 bits are class, low 8 revision */
-#define PCI_REVISION_ID        0x08    /* Revision ID */
-#define PCI_CLASS_PROG        0x09    /* Reg. Level Programming Interface */
-#define PCI_CLASS_DEVICE    0x0a    /* Device class */
+#define PCI_CLASS_REVISION      0x08    /* 32 bits: class[31:8] + revision[7:0] */
+#define PCI_REVISION_ID         0x08
+#define PCI_CLASS_PROG          0x09
+#define PCI_CLASS_DEVICE        0x0a
 
-#define PCI_CACHE_LINE_SIZE    0x0c    /* 8 bits */
-#define PCI_LATENCY_TIMER    0x0d    /* 8 bits */
-#define PCI_HEADER_TYPE        0x0e    /* 8 bits */
-#define  PCI_HEADER_TYPE_MASK        0x7f
-#define  PCI_HEADER_TYPE_NORMAL        0
-#define  PCI_HEADER_TYPE_BRIDGE        1
-#define  PCI_HEADER_TYPE_CARDBUS    2
+#define PCI_CACHE_LINE_SIZE     0x0c    /* 8 bits */
+#define PCI_LATENCY_TIMER       0x0d    /* 8 bits */
+#define PCI_HEADER_TYPE         0x0e    /* 8 bits */
+#define PCI_HEADER_TYPE_MASK    0x7f
+#define PCI_HEADER_TYPE_NORMAL  0x00
+#define PCI_HEADER_TYPE_BRIDGE  0x01
+#define PCI_HEADER_TYPE_CARDBUS 0x02
+#define PCI_HEADER_TYPE_MULTI_FUNC 0x80
 
-#define PCI_BIST        0x0f    /* 8 bits */
-#define  PCI_BIST_CODE_MASK    0x0f    /* Return result */
-#define  PCI_BIST_START        0x40    /* 1 to start BIST, 2 secs or less */
-#define  PCI_BIST_CAPABLE    0x80    /* 1 if BIST capable */
+#define PCI_BIST                0x0f    /* 8 bits */
 
-/*
- * Base addresses specify locations in memory or I/O space.
- * Decoded size can be determined by writing a value of
- * 0xffffffff to the register, and reading it back.  Only
- * 1 bits are decoded.
- */
-#define PCI_BASE_ADDRESS_0    0x10    /* 32 bits */
-#define PCI_BASE_ADDRESS_1    0x14    /* 32 bits [htype 0,1 only] */
-#define PCI_BASE_ADDRESS_2    0x18    /* 32 bits [htype 0 only] */
-#define PCI_BASE_ADDRESS_3    0x1c    /* 32 bits */
-#define PCI_BASE_ADDRESS_4    0x20    /* 32 bits */
-#define PCI_BASE_ADDRESS_5    0x24    /* 32 bits */
-#define  PCI_BASE_ADDRESS_SPACE        0x01    /* 0 = memory, 1 = I/O */
-#define  PCI_BASE_ADDRESS_SPACE_IO    0x01
-#define  PCI_BASE_ADDRESS_SPACE_MEMORY    0x00
-#define  PCI_BASE_ADDRESS_MEM_TYPE_MASK    0x06
-#define  PCI_BASE_ADDRESS_MEM_TYPE_32    0x00    /* 32 bit address */
-#define  PCI_BASE_ADDRESS_MEM_TYPE_1M    0x02    /* Below 1M [obsolete] */
-#define  PCI_BASE_ADDRESS_MEM_TYPE_64    0x04    /* 64 bit address */
-#define  PCI_BASE_ADDRESS_MEM_PREFETCH    0x08    /* prefetchable? */
-#define  PCI_BASE_ADDRESS_MEM_MASK    (~0x0fUL)
-#define  PCI_BASE_ADDRESS_IO_MASK    (~0x03UL)
-/* bit 1 is reserved if address_space = 1 */
+/* ============ BAR 寄存器 ============ */
+#define PCI_BASE_ADDRESS_0      0x10
+#define PCI_BASE_ADDRESS_1      0x14
+#define PCI_BASE_ADDRESS_2      0x18
+#define PCI_BASE_ADDRESS_3      0x1c
+#define PCI_BASE_ADDRESS_4      0x20
+#define PCI_BASE_ADDRESS_5      0x24
+#define PCI_REG_BAR(bar)        (PCI_BASE_ADDRESS_0 + (4 * (bar)))
 
-#define PCI_REG_BAR(bar) (PCI_BASE_ADDRESS_0 + (4 * (bar)))
+#define PCI_BASE_ADDRESS_SPACE          0x01
+#define PCI_BASE_ADDRESS_SPACE_IO       0x01
+#define PCI_BASE_ADDRESS_SPACE_MEMORY   0x00
+#define PCI_BASE_ADDRESS_MEM_TYPE_MASK  0x06
+#define PCI_BASE_ADDRESS_MEM_TYPE_32    0x00
+#define PCI_BASE_ADDRESS_MEM_TYPE_1M    0x02
+#define PCI_BASE_ADDRESS_MEM_TYPE_64    0x04
+#define PCI_BASE_ADDRESS_MEM_PREFETCH   0x08
+#define PCI_BASE_ADDRESS_MEM_MASK       (~0x0fUL)
+#define PCI_BASE_ADDRESS_IO_MASK        (~0x03UL)
 
-#define IORESOURCE_BITS        0x000000ff    /* Bus-specific bits */
-#define IORESOURCE_IO        0x00000100    /* PCI/ISA I/O ports */
-#define IORESOURCE_MEM        0x00000200
-#define IORESOURCE_PREFETCH    0x00002000    /* No side effects */
-#define IORESOURCE_MEM_64    0x00100000
+/* ============ 其他 Type 0 寄存器 ============ */
+#define PCI_CARDBUS_CIS         0x28
+#define PCI_SUBSYSTEM_VENDOR_ID 0x2c
+#define PCI_SUBSYSTEM_ID        0x2e
+#define PCI_ROM_ADDRESS         0x30
+#define PCI_ROM_ADDRESS_ENABLE  0x01
+#define PCI_CAPABILITY_LIST     0x34    /* 8 bits - Capability 链表指针 */
+#define PCI_INTERRUPT_LINE      0x3c
+#define PCI_INTERRUPT_PIN       0x3d
 
-#define IORESOURCE_SIZEALIGN    0x00040000    /* size indicates alignment */
-#define IO_SPACE_LIMIT        0xffffff
+/* ============ PCIe 扩展配置空间 ============ */
+#define PCI_EXT_CAP_OFFSET      0x100
 
-/* Header type 0 (normal devices) */
-#define PCI_CARDBUS_CIS        0x28
-#define PCI_SUBSYSTEM_VENDOR_ID    0x2c
-#define PCI_SUBSYSTEM_ID    0x2e
-#define PCI_ROM_ADDRESS        0x30    /* Bits 31..11 are address, 10..1 reserved */
-#define  PCI_ROM_ADDRESS_ENABLE    0x01
-#define PCI_ROM_ADDRESS_MASK    (~0x7ffU)
+/* ============ 资源标志 ============ */
+#define IORESOURCE_IO           0x00000100
+#define IORESOURCE_MEM          0x00000200
+#define IORESOURCE_PREFETCH     0x00002000
+#define IORESOURCE_MEM_64       0x00100000
+#define IORESOURCE_SIZEALIGN    0x00040000
+#define IO_SPACE_LIMIT          0xffffff
 
-void pcie_config_base_addr_register(uintptr_t base_addr);
+/* ============ 枚举范围 ============ */
+#define PCI_BUS_NUM_MAX         0x100
+#define PCI_DEVICE_NUM_MAX      0x20
+#define PCI_FUNCTION_NUM_MAX    0x08
 
-#define PCI_CFG_ADDRESS(Bus, Device, Function, Offset) \
-  (((Offset) & 0xfff) | (((Function) & 0x07) << 12) | (((Device) & 0x1f) << 15) | (((Bus) & 0xff) << 20))
+/* ============ 配置空间访问操作集 ============ */
+struct PciConfigOps {
+    uint32_t (*read)(uint16_t bdf, uint8_t offset, uint8_t width);
+    void     (*write)(uint16_t bdf, uint8_t offset, uint8_t width, uint32_t val);
+};
 
-#define PCI_CFG_ADDRESS_BY_BDF(bdf, offset) \
-  (((offset) & 0xfff) | (((bdf) & 0xffff) << 12) )
+/* 便捷内联读写 */
+static inline uint8_t PciCfgRead8(uint16_t bdf, uint8_t offset)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    return (uint8_t)g_pci_cfg_ops->read(bdf, offset, PCI_CFG_WIDTH_BYTE);
+}
 
-void pcie_device_cfg_write(uint32_t bdf, uint32_t offset, uint32_t val);
-void pcie_device_cfg_read(uint32_t bdf, uint32_t offset, uint32_t *val);
+static inline uint16_t PciCfgRead16(uint16_t bdf, uint8_t offset)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    return (uint16_t)g_pci_cfg_ops->read(bdf, offset, PCI_CFG_WIDTH_HALFWORD);
+}
 
-void pcie_device_cfg_write_byte(uint32_t bdf, uint32_t offset, uint8_t val);
-void pcie_device_cfg_read_byte(uint32_t bdf, uint32_t offset, uint8_t *val);
+static inline uint32_t PciCfgRead32(uint16_t bdf, uint8_t offset)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    return g_pci_cfg_ops->read(bdf, offset, PCI_CFG_WIDTH_WORD);
+}
 
-void pcie_device_cfg_write_halfword(uint32_t bdf, uint32_t offset, uint16_t val);
-void pcie_device_cfg_read_halfword(uint32_t bdf, uint32_t offset, uint16_t *val);
+static inline void PciCfgWrite8(uint16_t bdf, uint8_t offset, uint8_t val)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    g_pci_cfg_ops->write(bdf, offset, PCI_CFG_WIDTH_BYTE, val);
+}
 
-#endif /* _PCIE_H_ */
+static inline void PciCfgWrite16(uint16_t bdf, uint8_t offset, uint16_t val)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    g_pci_cfg_ops->write(bdf, offset, PCI_CFG_WIDTH_HALFWORD, val);
+}
+
+static inline void PciCfgWrite32(uint16_t bdf, uint8_t offset, uint32_t val)
+{
+    extern const struct PciConfigOps *g_pci_cfg_ops;
+    g_pci_cfg_ops->write(bdf, offset, PCI_CFG_WIDTH_WORD, val);
+}
+
+int PciConfigInit(const struct PciConfigOps *ops);
+
+#endif /* _PCIE_CONFIG_H_ */

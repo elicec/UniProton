@@ -1,62 +1,87 @@
 /*
- * Copyright (c) 2023-2023 Huawei Technologies Co., Ltd. All rights reserved.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * UniProton is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the Mulan PSL v2.
- * You may obtain a copy of Mulan PSL v2 at:
- *          http://license.coscl.org.cn/MulanPSL2
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
- * See the Mulan PSL v2 for more details.
- * Create: 2023-10-17
- * Description: PCIE功能
+ * Description: PCIe 配置空间访问实现
+ *              支持 C6678 控制器本地访问 + 通用 ECAM MMIO
  */
 
 #include "prt_typedef.h"
-#include "pcie.h"
 #include "pcie_config.h"
+#include "pcie.h"
 
-uintptr_t g_pcie_config_base_addr = NULL;
+/* 全局配置空间操作集 */
+const struct PciConfigOps *g_pci_cfg_ops;
 
-/* 支持更改默认配置空间地址 */
-void pcie_config_base_addr_register(uintptr_t base_addr)
+int PciConfigInit(const struct PciConfigOps *ops)
 {
-    g_pcie_config_base_addr = base_addr;
+    if (ops == NULL || ops->read == NULL || ops->write == NULL) {
+        PCIE_ERR("invalid config ops");
+        return -1;
+    }
+    g_pci_cfg_ops = ops;
+    return 0;
 }
 
-void pcie_device_cfg_read(uint32_t bdf, uint32_t offset, uint32_t *val)
+/*
+ * 通用 ECAM MMIO 配置空间访问
+ * ECAM 地址计算: base + (bdf << 12) + offset
+ */
+static uintptr_t g_ecam_base;
+
+void PcieConfigEcamSetBase(uintptr_t base)
 {
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *val = *(uint32_t *)(g_pcie_config_base_addr + addr);
+    g_ecam_base = base;
 }
 
-void pcie_device_cfg_write(uint32_t bdf, uint32_t offset, uint32_t val)
+static uint32_t ecam_read(uint16_t bdf, uint8_t offset, uint8_t width)
 {
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *(uint32_t *)(g_pcie_config_base_addr + addr) = val;
+    volatile uint8_t  *addr8;
+    volatile uint16_t *addr16;
+    volatile uint32_t *addr32;
+    uintptr_t addr = g_ecam_base + (((uintptr_t)bdf) << 12) + offset;
+
+    switch (width) {
+    case PCI_CFG_WIDTH_BYTE:
+        addr8 = (volatile uint8_t *)addr;
+        return *addr8;
+    case PCI_CFG_WIDTH_HALFWORD:
+        addr16 = (volatile uint16_t *)addr;
+        return *addr16;
+    case PCI_CFG_WIDTH_WORD:
+        addr32 = (volatile uint32_t *)addr;
+        return *addr32;
+    default:
+        return 0xffffffff;
+    }
 }
 
-void pcie_device_cfg_read_byte(uint32_t bdf, uint32_t offset, uint8_t *val)
+static void ecam_write(uint16_t bdf, uint8_t offset, uint8_t width, uint32_t val)
 {
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *val = *(uint8_t *)(g_pcie_config_base_addr + addr);
+    volatile uint8_t  *addr8;
+    volatile uint16_t *addr16;
+    volatile uint32_t *addr32;
+    uintptr_t addr = g_ecam_base + (((uintptr_t)bdf) << 12) + offset;
+
+    switch (width) {
+    case PCI_CFG_WIDTH_BYTE:
+        addr8 = (volatile uint8_t *)addr;
+        *addr8 = (uint8_t)val;
+        break;
+    case PCI_CFG_WIDTH_HALFWORD:
+        addr16 = (volatile uint16_t *)addr;
+        *addr16 = (uint16_t)val;
+        break;
+    case PCI_CFG_WIDTH_WORD:
+        addr32 = (volatile uint32_t *)addr;
+        *addr32 = val;
+        break;
+    default:
+        break;
+    }
 }
 
-void pcie_device_cfg_write_byte(uint32_t bdf, uint32_t offset, uint8_t val)
-{
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *(uint8_t *)(g_pcie_config_base_addr + addr) = val;
-}
-
-void pcie_device_cfg_read_halfword(uint32_t bdf, uint32_t offset, uint16_t *val)
-{
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *val = *(uint16_t *)(g_pcie_config_base_addr + addr);;
-}
-
-void pcie_device_cfg_write_halfword(uint32_t bdf, uint32_t offset, uint16_t val)
-{
-    uint32_t addr = PCI_CFG_ADDRESS_BY_BDF(bdf, offset);
-    *(uint16_t *)(g_pcie_config_base_addr + addr) = val;
-}
+const struct PciConfigOps g_ecam_config_ops = {
+    .read  = ecam_read,
+    .write = ecam_write,
+};
