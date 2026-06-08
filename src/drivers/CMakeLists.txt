@@ -7,6 +7,10 @@ if (${CONFIG_OS_SUPPORT_I40E})
     add_subdirectory(i40e)
 endif()
 
+if (${CONFIG_OS_OPTION_E1000E})
+    add_subdirectory(e1000e)
+endif()
+
 if(NOT "${CONFIG_OS_OPTION_NUTTX_VFS}")
     RETURN()
 endif()
